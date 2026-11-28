@@ -1,0 +1,11 @@
+services:
+  simulador:
+    build: .
+    image: simulador-memoria
+    #deixa digitar comandos no terminal
+    stdin_open: true
+    tty: true
+    #a pasta roteiros do computador aparece dentro do container
+    #assim da para criar roteiros novos sem precisar fazer o build de novo
+    volumes:
+      - ./roteiros:/app/roteiros

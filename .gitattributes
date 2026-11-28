@@ -1,0 +1,2 @@
+# forca quebra de linha LF (evita erro no Makefile e no Docker quando o git roda no Windows)
+* text=auto eol=lf
