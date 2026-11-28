@@ -4,12 +4,7 @@ Trabalho de Sistemas Operacionais: simulador de gerência de memória em C que a
 
 A explicação das estruturas de dados e das decisões de implementação está em [`docs/DOCUMENTACAO.md`](docs/DOCUMENTACAO.md).
 
-## Situação das partes
-
-| Parte | Conteúdo | Situação |
-|---|---|---|
-| Pessoa 1 | Estrutura dos blocos, `init`, First/Best/Worst Fit, erro sem espaço, `freeid`, `freeaddr`, coalescência, `show`, `stats` | Pronta |
-| Outras | Next Fit, `defrag`, simulação visual passo a passo | Pendente |
+## Observações
 
 Enquanto as outras partes não chegam, `alloc ... next` e `defrag` respondem "ainda não implementado".
 
