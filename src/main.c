@@ -76,7 +76,6 @@ int executar_comando(Memoria *mem, char *linha) {
     } else if (strcmp(comando, "defrag") == 0) {
         if (sscanf(linha, "%*s %31s", nome) == 1) {
             DefragOption opcao;
-
             if (strcmp(nome, "init") == 0) {
                 opcao = DEFRAG_INIT;
             } else if (strcmp(nome, "end") == 0) {

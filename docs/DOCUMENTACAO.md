@@ -1,6 +1,6 @@
 # Documentação de implementação
 
-Este documento explica as estruturas de dados e as decisões tomadas no simulador. Por enquanto cobre a parte de alocação e liberação (Pessoa 1). As outras partes (Next Fit, defrag e simulação visual) devem acrescentar suas seções aqui.
+Este documento explica as estruturas de dados e as decisões tomadas no simulador. As seções 1 a 5 cobrem a alocação e a liberação, a seção 6 cobre o Next Fit, o defrag e o histórico, e a seção 7 cobre a simulação visual.
 
 ## 1. Ideia geral
 
@@ -134,7 +134,7 @@ Percorre o vetor e, sempre que dois blocos seguidos estão livres, o da esquerda
 | Linhas em branco no `show` | Duas linhas em branco entre o mapa e "Blocos ativos" | Igual ao quadro de saída esperada |
 | Ids maiores que 9 no mapa | Aparece só o último dígito (id 12 vira `2`) | Cada byte tem um caractere só; a lista "Blocos ativos" mostra o id completo |
 | Mensagens de sucesso | `init`, `alloc` e `free` não imprimem nada quando dão certo | Assim um roteiro gera exatamente a saída do exemplo do enunciado |
-| Ponteiro do Next Fit | Atualizado em toda alocação que dá certo, com qualquer algoritmo | O enunciado define o ponteiro como "logo após o último bloco alocado". **A pessoa do Next Fit deve confirmar** |
+| Ponteiro do Next Fit | Atualizado em toda alocação que dá certo, com qualquer algoritmo | O enunciado define o ponteiro como "logo após o último bloco alocado". O exemplo do Next Fit do enunciado dá o mesmo resultado (`roteiros/exemplo-nextfit.cmd`) |
 | Nenhum bloco ativo | `Blocos ativos: nenhum` | Não especificado |
 | Outros erros | Mensagens próprias começando com `Erro:` (id inexistente, endereço inválido, tamanho inválido, memória não iniciada) | O enunciado só fixa o texto do erro sem espaço |
 | Memória muito grande | O mapa continua com um caractere por byte | O enunciado não fala de escala |
@@ -145,16 +145,107 @@ Percorre o vetor e, sempre que dois blocos seguidos estão livres, o da esquerda
 |---|---|
 | `src/modelo/*.h` | Structs `Bloco`, `Memoria`, `Estatisticas` e enum `FitAlg` |
 | `src/operacoes/inicializacao.c` | `init`, `encerrar` (libera o vetor), `checar_init` |
-| `src/algoritmos/*.c` | `buscar_first_fit`, `buscar_best_fit`, `buscar_worst_fit` |
+| `src/algoritmos/*.c` | `buscar_first_fit`, `buscar_best_fit`, `buscar_worst_fit`, `buscar_next_fit` |
 | `src/operacoes/alocacao.c` | `alloc`, `inserir_bloco` |
 | `src/operacoes/liberacao.c` | `free_id`, `free_addr`, `liberar_bloco`, `coalescer`, `remover_bloco` |
+| `src/operacoes/defrag.c` | `defrag`, `mover_blocos`, `contar_alocados` |
+| `src/simulacao/historico.c` | Cópias da memória para avançar, voltar e reiniciar |
 | `src/exibicao/exibicao.c` | `calcular_estatisticas`, `montar_mapa`, `show`, `stats` |
 | `src/main.c` | CLI básica: lê comandos do teclado ou de um roteiro e chama as funções |
 
 Os nomes das funções principais (`init`, `alloc`, `free_id`, `free_addr`, `show`, `stats`) são os mesmos da tabela "Métodos a Implementar" do enunciado. A única diferença é que todas recebem um ponteiro para a `Memoria`, em vez de usar uma variável global.
 
-## 6. Como as outras partes se encaixam
+## 6. Next Fit, defrag e histórico
 
-- **Next Fit**: criar `src/algoritmos/next_fit.c/.h` com `int buscar_next_fit(Memoria *mem, int tamanho)` usando `mem->ponteiro_next`, e trocar o `else` de "não implementado" no `alloc` por essa chamada. O Makefile já compila qualquer `.c` novo dentro de `src/`.
-- **Defrag**: criar `src/operacoes/defrag.c/.h`. Pode reaproveitar `coalescer` e `remover_bloco`, e precisa zerar `mem->ponteiro_next` no final.
-- **Simulação visual**: `calcular_estatisticas` e `montar_mapa` devolvem os dados sem imprimir. As funções de alocação e liberação devolvem o id ou se deu certo. Para o "Voltar", basta guardar uma cópia da `Memoria` a cada passo, copiando também o vetor `blocos`.
+### Next Fit (`src/algoritmos/next_fit.c`)
+
+Usa o campo `ponteiro_next` da `Memoria`, que o `alloc` atualiza para o fim do último bloco alocado. O `init` e o `defrag` voltam o ponteiro para 0, e liberar ou falhar uma alocação não mexe nele. A busca é feita em duas voltas pelo vetor:
+
+1. buracos que terminam depois do ponteiro (o buraco onde o ponteiro está é olhado inteiro);
+2. se nenhum serviu, os buracos do início da memória até o ponteiro.
+
+O primeiro buraco em que o pedido cabe é o escolhido, e o bloco fica no início dele, como nos outros algoritmos.
+
+### Defrag (`src/operacoes/defrag.c`)
+
+As três opções são o mesmo movimento: os **k primeiros blocos alocados** ficam colados no início da memória, os outros ficam colados no fim, e todo o espaço livre vira um único buraco entre os dois grupos. A ordem e os ids dos blocos não mudam.
+
+| Opção | k usado |
+|---|---|
+| `init` | k = 0: todos os blocos colados no fim, espaço livre no início |
+| `end` | k = quantidade de blocos: todos colados no início, espaço livre no fim |
+| `opt` | Testa todos os k e usa o que move menos bytes. Em empate, usa o maior k |
+
+A função `mover_blocos(mem, k, aplicar)` monta o novo vetor de blocos e conta os blocos movidos (um bloco conta como movido se o endereço inicial mudou) e a memória deslocada (soma dos tamanhos dos movidos). Com `aplicar = 0` ela só calcula, o que é usado pelo `opt` para comparar os k. O novo vetor é criado com `mem->tamanho` posições, igual ao `init`, para que um `alloc` depois do defrag tenha espaço para dividir buracos. No fim, o ponteiro do Next Fit volta para 0.
+
+### Histórico (`src/simulacao/historico.c`)
+
+Guarda um vetor de cópias da `Memoria`, usado pela simulação visual para avançar, voltar e reiniciar. Cada cópia tem o seu próprio vetor de blocos, porque só copiar a struct faria as duas cópias usarem o mesmo vetor. O vetor de cópias dobra de tamanho quando enche.
+
+| Função | O que faz |
+|---|---|
+| `iniciar_historico` | Guarda o estado inicial (antes do primeiro comando) |
+| `salvar_estado` | Guarda o estado depois de um comando. Se tinha voltado passos, descarta os que estavam na frente |
+| `estado_anterior`, `estado_proximo`, `estado_inicial` | Trocam a memória atual por uma cópia guardada |
+| `destruir_historico` | Libera todas as cópias |
+
+## 7. Simulação visual (pasta `interface/`)
+
+Feita em C com a biblioteca raylib, que cuida da janela, do desenho e do mouse e teclado. Fica fora de `src/` para que o `make` normal (e o Docker) continue compilando só a CLI, sem precisar do raylib.
+
+### Ideia: executar o roteiro inteiro ao abrir
+
+Quando um roteiro é aberto, `carregar_roteiro` (em `passos.c`) já executa todos os comandos, um atrás do outro, com as mesmas funções da CLI (`init`, `alloc`, `free_id`, `free_addr`, `defrag`). Depois de cada comando, uma cópia da memória é guardada no `Historico` da parte 2 (`salvar_estado`).
+
+Com isso, os controles só escolhem qual cópia aparece na tela:
+
+| Controle | Função usada |
+|---|---|
+| Avançar | `estado_proximo` |
+| Voltar | `estado_anterior` |
+| Reiniciar | `estado_inicial` (o estado 0 é a memória vazia, antes do primeiro comando) |
+
+Como cada cópia é a struct `Memoria` inteira (vetor de blocos, `proximo_id` e `ponteiro_next`), voltar um passo restaura exatamente o estado anterior, como pede o enunciado.
+
+Linhas vazias, linhas com `#` no começo, `show` e `stats` não viram passo. Um comando com erro (por exemplo um alloc sem espaço) vira um passo normal, só que a memória não muda e a mensagem de erro aparece em vermelho.
+
+### Struct `Passo` (`interface/passos.h`)
+
+Além da cópia da memória, cada passo guarda o que a tela precisa para mostrar o que mudou:
+
+| Campo | Significado |
+|---|---|
+| `comando` | Linha do roteiro |
+| `mensagem`, `detalhe` | Texto do que aconteceu (ou a mensagem de erro) |
+| `erro` | 1 se o comando deu erro |
+| `tipo` | `TIPO_INIT`, `TIPO_ALLOC`, `TIPO_FREE`, `TIPO_DEFRAG` ou `TIPO_OUTRO` |
+| `alvo_inicio`, `alvo_tamanho` | Bloco alocado (alloc) ou bloco liberado (free) |
+| `buraco_inicio`, `buraco_tamanho` | Buraco escolhido (alloc) ou buraco que sobrou depois da coalescência (free) |
+| `examinados_inicio[]`, `examinados_tamanho[]`, `qtd_examinados` | Buracos que o alloc olhou, na ordem |
+
+A struct `Roteiro` junta tudo: o vetor de passos, o histórico e a memória que aparece na tela.
+
+### Buracos examinados
+
+Para saber qual buraco o alloc vai escolher, `passos.c` chama a mesma função de busca (`buscar_first_fit`, `buscar_best_fit`, `buscar_worst_fit` ou `buscar_next_fit`) na memória de antes do comando. Depois, `marcar_examinados` refaz a ordem em que o algoritmo olha os buracos:
+
+- **First Fit:** do menor endereço até o escolhido.
+- **Best Fit e Worst Fit:** todos os buracos, porque precisam comparar todos.
+- **Next Fit:** primeiro os buracos que terminam depois do ponteiro, depois volta para o início da memória, até o escolhido.
+- **Sem espaço:** todos os buracos.
+
+Esses buracos aparecem com contorno laranja e com o número da ordem no mapa "antes do passo", e o escolhido aparece em verde.
+
+### Tela
+
+- Os textos usam a fonte **Liberation Sans**, que tem o mesmo desenho do Arial e fica em `interface/fonte/`. Ela tem licença livre (SIL Open Font License), que permite distribuir junto com o projeto, e a licença está na mesma pasta. A fonte é carregada com as letras acentuadas e o ç. Se o arquivo não for encontrado, o programa usa o Arial do Windows e, por último, a fonte padrão do raylib. Todo texto passa pelas funções `texto` e `largura_texto` de `tela.c`, então para trocar a fonte basta mudar `carregar_fonte`.
+- `tela.c` tem as funções de desenho: mapa (`desenhar_mapa`), escala de endereços, ponteiro do Next Fit, contornos do que mudou, legenda, painéis e um botão simples (`botao`), que desenha e devolve 1 quando é clicado.
+- `interface.c` tem o `main`, as duas telas (escolher roteiro e simulação), os atalhos de teclado e a reprodução automática. A reprodução soma o tempo de cada quadro (`GetFrameTime`) e avança um passo quando passa do intervalo digitado.
+- São dois mapas, "antes do passo" e "depois do passo", porque assim dá para ver na mesma tela o buraco escolhido (que existia antes), o bloco novo (que existe depois) e as posições antigas e novas dos blocos movidos pelo defrag.
+- A escolha do roteiro é feita pela lista da pasta `roteiros/`, arrastando um arquivo para a janela ou passando o caminho na linha de comando. O raylib não tem janela de "abrir arquivo", e essas três formas não precisam de nenhuma biblioteca a mais.
+
+## 8. Correções feitas na parte 2 junto com a interface
+
+- `defrag.c` usava `checar_init` sem incluir `inicializacao.h`. No gcc 14 ou mais novo isso é erro de compilação, e o include foi adicionado.
+- O `defrag opt` criava o vetor de blocos com espaço só para os blocos ocupados mais um, e um `alloc` feito depois dele escrevia fora do vetor. Agora todo defrag cria o vetor com `mem->tamanho` posições.
+- `defrag.c`, `next_fit.c` e `historico.c` foram reescritos no mesmo padrão do resto do código (comentários `//`, sem linhas em branco dentro das funções). O `defrag.c` passou a usar uma única função (`mover_blocos`) para as três opções. A saída da CLI foi comparada com a versão anterior em 500 roteiros aleatórios e ficou idêntica.
