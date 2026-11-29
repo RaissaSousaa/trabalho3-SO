@@ -4,10 +4,6 @@ Trabalho de Sistemas Operacionais: simulador de gerência de memória em C que a
 
 A explicação das estruturas de dados e das decisões de implementação está em [`docs/DOCUMENTACAO.md`](docs/DOCUMENTACAO.md).
 
-## Observações
-
-Enquanto as outras partes não chegam, `alloc ... next` e `defrag` respondem "ainda não implementado".
-
 ## Como rodar com Docker (Linux e Windows)
 
 Precisa do Docker instalado (no Windows, o Docker Desktop aberto). Os comandos são os mesmos no terminal do Linux, no PowerShell e no CMD. Rode tudo na pasta do projeto.
