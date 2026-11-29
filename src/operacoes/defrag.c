@@ -89,6 +89,74 @@ static ResultadoDefrag defrag_init(Memoria *mem) {
     return resultado;
 }
 
+static ResultadoDefrag defrag_end(Memoria *mem) {
+
+    ResultadoDefrag resultado;
+    resultado.blocos_movidos = 0;
+    resultado.memoria_deslocada = 0;
+
+    // Os blocos alocados serão colocados a partir do endereço 0.
+    int endereco = 0;
+
+    // Novo vetor de blocos.
+    Bloco *novos = malloc(mem->tamanho * sizeof(Bloco));
+
+    if (novos == NULL) {
+        printf("Erro: não foi possível realizar o defrag\n");
+        return resultado;
+    }
+
+    int pos = 0;
+
+    // Percorremos os blocos na ordem atual.
+    // Isso mantém a ordem relativa dos blocos alocados.
+    for (int i = 0; i < mem->qtd_blocos; i++) {
+
+        Bloco antigo = mem->blocos[i];
+
+        if (antigo.livre) {
+            continue;
+        }
+
+        Bloco novo = antigo;
+
+        // Novo endereço começa em 0 e vai avançando.
+        novo.inicio = endereco;
+
+        // Conta somente se o endereço realmente mudou.
+        if (novo.inicio != antigo.inicio) {
+            resultado.blocos_movidos++;
+            resultado.memoria_deslocada += antigo.tamanho;
+        }
+
+        novos[pos] = novo;
+        pos++;
+
+        endereco += novo.tamanho;
+    }
+
+    // O espaço livre restante fica no final.
+    int livre = mem->tamanho - endereco;
+
+    if (livre > 0) {
+        novos[pos].id = 0;
+        novos[pos].inicio = endereco;
+        novos[pos].tamanho = livre;
+        novos[pos].livre = 1;
+        pos++;
+    }
+
+    free(mem->blocos);
+
+    mem->blocos = novos;
+    mem->qtd_blocos = pos;
+
+    // Depois do defrag o ponteiro volta para 0.
+    mem->ponteiro_next = 0;
+
+    return resultado;
+}
+
 ResultadoDefrag defrag(Memoria *mem, DefragOption opcao) {
 
     ResultadoDefrag resultado;
@@ -101,6 +169,10 @@ ResultadoDefrag defrag(Memoria *mem, DefragOption opcao) {
 
     if (opcao == DEFRAG_INIT) {
         return defrag_init(mem);
+    }
+
+    if (opcao == DEFRAG_END) {
+        return defrag_end(mem);
     }
 
     printf("Erro: opção de defrag ainda não implementada\n");
