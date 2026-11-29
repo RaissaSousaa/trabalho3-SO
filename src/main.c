@@ -5,6 +5,7 @@
 #include "operacoes/inicializacao.h"
 #include "operacoes/alocacao.h"
 #include "operacoes/liberacao.h"
+#include "operacoes/defrag.h"
 #include "exibicao/exibicao.h"
 
 //transforma o nome do algoritmo no enum
@@ -73,8 +74,25 @@ int executar_comando(Memoria *mem, char *linha) {
     } else if (strcmp(comando, "stats") == 0) {
         stats(mem);
     } else if (strcmp(comando, "defrag") == 0) {
-        //defrag fica com outra parte do trabalho
-        printf("Erro: defrag ainda não implementado\n");
+        if (sscanf(linha, "%*s %31s", nome) == 1) {
+            DefragOption opcao;
+
+            if (strcmp(nome, "init") == 0) {
+                opcao = DEFRAG_INIT;
+            } else if (strcmp(nome, "end") == 0) {
+                opcao = DEFRAG_END;
+            } else if (strcmp(nome, "opt") == 0) {
+                opcao = DEFRAG_OPT;
+            } else {
+                printf("Uso: defrag <init|end|opt>\n");
+                return 1;
+            }
+            ResultadoDefrag resultado = defrag(mem, opcao);
+            printf("Blocos movidos: %d\n", resultado.blocos_movidos);
+            printf("Memória deslocada: %d B\n", resultado.memoria_deslocada);
+        } else {
+            printf("Uso: defrag <init|end|opt>\n");
+        }
     } else if (strcmp(comando, "sair") == 0 || strcmp(comando, "exit") == 0) {
         return 0;
     } else {
