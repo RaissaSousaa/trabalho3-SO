@@ -157,6 +157,187 @@ static ResultadoDefrag defrag_end(Memoria *mem) {
     return resultado;
 }
 
+static ResultadoDefrag defrag_opt(Memoria *mem) {
+
+    ResultadoDefrag resultado;
+    resultado.blocos_movidos = 0;
+    resultado.memoria_deslocada = 0;
+
+    
+    // Primeiro pegamos somente os blocos ocupados,
+    // ignorando os buracos existentes.
+    int qtd_ocupados = 0;
+
+    for (int i = 0; i < mem->qtd_blocos; i++) {
+        if (!mem->blocos[i].livre) {
+            qtd_ocupados++;
+        }
+    }
+
+    Bloco *ocupados = NULL;
+
+    if (qtd_ocupados > 0) {
+
+        ocupados = malloc(qtd_ocupados * sizeof(Bloco));
+
+        if (ocupados == NULL) {
+            printf("Erro: não foi possível realizar o defrag\n");
+            return resultado;
+        }
+
+        int pos = 0;
+
+        for (int i = 0; i < mem->qtd_blocos; i++) {
+
+            if (!mem->blocos[i].livre) {
+                ocupados[pos] = mem->blocos[i];
+                pos++;
+            }
+        }
+    }
+
+    // Testa todos os possíveis valores de k.
+    //  k = 0       -> todos os blocos no final
+    //  k = qtd     -> todos os blocos no início
+    int melhor_k = 0;
+    int melhor_custo = -1;
+
+    for (int k = 0; k <= qtd_ocupados; k++) {
+
+        int custo = 0;
+
+        // Os k primeiros blocos ficam no início.
+        int endereco = 0;
+
+        for (int i = 0; i < k; i++) {
+
+            if (ocupados[i].inicio != endereco) {
+                custo += ocupados[i].tamanho;
+            }
+
+            endereco += ocupados[i].tamanho;
+        }
+
+        // Os blocos restantes ficam no final. 
+        // Primeiro descobrimos onde começa o grupo
+        // que ficará no final.
+        int tamanho_sufixo = 0;
+
+        for (int i = k; i < qtd_ocupados; i++) {
+            tamanho_sufixo += ocupados[i].tamanho;
+        }
+
+        endereco = mem->tamanho - tamanho_sufixo;
+
+        for (int i = k; i < qtd_ocupados; i++) {
+
+            if (ocupados[i].inicio != endereco) {
+                custo += ocupados[i].tamanho;
+            }
+
+            endereco += ocupados[i].tamanho;
+        }
+
+        // Escolhe o menor custo.
+        // Em caso de empate, escolhe o maior k.
+        
+        if (melhor_custo == -1 ||
+            custo < melhor_custo ||
+            (custo == melhor_custo && k > melhor_k)) {
+
+            melhor_custo = custo;
+            melhor_k = k;
+        }
+    }
+
+    // Agora que descobrimos o melhor k,
+    // construímos a nova memória.
+    Bloco *novos = malloc((qtd_ocupados + 1) * sizeof(Bloco));
+
+    if (novos == NULL) {
+        free(ocupados);
+
+        printf("Erro: não foi possível realizar o defrag\n");
+        return resultado;
+    }
+
+    int pos = 0;
+
+    // Primeiro grupo: os k primeiros blocos
+    // ficam colados no início.
+    int endereco_inicio = 0;
+
+    for (int i = 0; i < melhor_k; i++) {
+
+        Bloco novo = ocupados[i];
+
+        novo.inicio = endereco_inicio;
+
+        if (novo.inicio != ocupados[i].inicio) {
+            resultado.blocos_movidos++;
+            resultado.memoria_deslocada += novo.tamanho;
+        }
+
+        novos[pos] = novo;
+        pos++;
+
+        endereco_inicio += novo.tamanho;
+    }
+
+    // Descobrimos onde começa o grupo final.
+    int tamanho_sufixo = 0;
+
+    for (int i = melhor_k; i < qtd_ocupados; i++) {
+        tamanho_sufixo += ocupados[i].tamanho;
+    }
+
+    int endereco_final = mem->tamanho - tamanho_sufixo;
+
+    // O espaço entre os dois grupos vira
+    // o único buraco da memória.
+    int tamanho_buraco = endereco_final - endereco_inicio;
+
+    if (tamanho_buraco > 0) {
+
+        novos[pos].id = 0;
+        novos[pos].inicio = endereco_inicio;
+        novos[pos].tamanho = tamanho_buraco;
+        novos[pos].livre = 1;
+
+        pos++;
+    }
+
+    // Segundo grupo: os blocos restantes
+    // ficam colados no final.
+    for (int i = melhor_k; i < qtd_ocupados; i++) {
+
+        Bloco novo = ocupados[i];
+
+        novo.inicio = endereco_final;
+
+        if (novo.inicio != ocupados[i].inicio) {
+            resultado.blocos_movidos++;
+            resultado.memoria_deslocada += novo.tamanho;
+        }
+
+        novos[pos] = novo;
+        pos++;
+
+        endereco_final += novo.tamanho;
+    }
+
+    free(mem->blocos);
+    free(ocupados);
+
+    mem->blocos = novos;
+    mem->qtd_blocos = pos;
+
+    // O Next Fit sempre volta para o endereço 0.
+    mem->ponteiro_next = 0;
+
+    return resultado;
+}
+
 ResultadoDefrag defrag(Memoria *mem, DefragOption opcao) {
 
     ResultadoDefrag resultado;
@@ -173,6 +354,10 @@ ResultadoDefrag defrag(Memoria *mem, DefragOption opcao) {
 
     if (opcao == DEFRAG_END) {
         return defrag_end(mem);
+    }
+
+    if (opcao == DEFRAG_OPT) {
+        return defrag_opt(mem);
     }
 
     printf("Erro: opção de defrag ainda não implementada\n");
