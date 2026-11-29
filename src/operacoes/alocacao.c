@@ -29,8 +29,7 @@ int alloc(Memoria *mem, int tamanho, FitAlg alg) {
     } else if (alg == WORST) {
         pos = buscar_worst_fit(mem, tamanho);
     } else {
-        //next fit fica com outra parte do trabalho
-        printf("Erro: Next Fit ainda não implementado\n");
+        pos = buscar_next_fit(mem, tamanho);
         return -1;
     }
     //nenhum buraco comporta o pedido
