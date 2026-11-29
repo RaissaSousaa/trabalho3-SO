@@ -30,7 +30,6 @@ int alloc(Memoria *mem, int tamanho, FitAlg alg) {
         pos = buscar_worst_fit(mem, tamanho);
     } else {
         pos = buscar_next_fit(mem, tamanho);
-        return -1;
     }
     //nenhum buraco comporta o pedido
     if (pos == -1) {
