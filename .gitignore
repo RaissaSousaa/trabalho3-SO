@@ -1,3 +1,5 @@
 simulador
+simulacao_visual
 *.exe
 *.o
+raylib/
