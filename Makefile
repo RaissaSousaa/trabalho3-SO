@@ -34,7 +34,13 @@ simulacao_visual$(EXT): $(INTERFACE) $(FONTES)
 #abre a simulacao visual
 visual: simulacao_visual$(EXT)
 	$(RODAR)simulacao_visual$(EXT)
+#teste de desempenho com huge pages (so no linux)
+benchmark: src/benchmark.c $(FONTES)
+	$(CC) $(CFLAGS) -o $@ src/benchmark.c $(FONTES)
+#compila e roda o teste (precisa configurar as huge pages antes)
+bench: benchmark
+	./benchmark
 #apaga os executaveis
 clean:
-	$(APAGAR) simulador$(EXT) simulacao_visual$(EXT)
-.PHONY: all exemplo interface visual clean
+	$(APAGAR) simulador$(EXT) simulacao_visual$(EXT) benchmark
+.PHONY: all exemplo interface visual bench clean

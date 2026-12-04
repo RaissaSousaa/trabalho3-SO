@@ -1,6 +1,6 @@
 # Documentação de implementação
 
-Este documento explica as estruturas de dados e as decisões tomadas no simulador. As seções 1 a 5 cobrem a alocação e a liberação, a seção 6 cobre o Next Fit, o defrag e o histórico, e a seção 7 cobre a simulação visual.
+Este documento explica as estruturas de dados e as decisões tomadas no simulador. As seções 1 a 5 cobrem a alocação e a liberação, a seção 6 cobre o Next Fit, o defrag e o histórico, a seção 7 cobre a simulação visual e a seção 9 cobre o teste com huge pages.
 
 ## 1. Ideia geral
 
@@ -249,3 +249,26 @@ Esses buracos aparecem com contorno laranja e com o número da ordem no mapa "an
 - `defrag.c` usava `checar_init` sem incluir `inicializacao.h`. No gcc 14 ou mais novo isso é erro de compilação, e o include foi adicionado.
 - O `defrag opt` criava o vetor de blocos com espaço só para os blocos ocupados mais um, e um `alloc` feito depois dele escrevia fora do vetor. Agora todo defrag cria o vetor com `mem->tamanho` posições.
 - `defrag.c`, `next_fit.c` e `historico.c` foram reescritos no mesmo padrão do resto do código (comentários `//`, sem linhas em branco dentro das funções). O `defrag.c` passou a usar uma única função (`mover_blocos`) para as três opções. A saída da CLI foi comparada com a versão anterior em 500 roteiros aleatórios e ficou idêntica.
+
+## 9. Teste com Huge Pages (`src/benchmark.c`)
+
+### Páginas, TLB e huge pages
+
+- A memória de um processo é dividida em páginas, normalmente de 4 KB. Em todo acesso, o endereço virtual precisa ser traduzido para o endereço físico usando a tabela de páginas.
+- A TLB é uma cache pequena dentro do processador que guarda as últimas traduções. Se a tradução está na TLB, o acesso é rápido. Se não está (TLB miss), o processador precisa consultar a tabela de páginas na memória antes de fazer o acesso.
+- Com huge pages, cada página tem 2 MB. A mesma memória fica com 512 vezes menos páginas: os 212 MB do teste são 54272 páginas de 4 KB ou só 106 páginas de 2 MB. Com tão poucas páginas, as traduções cabem na TLB e os TLB misses quase somem.
+
+### Como o teste funciona
+
+- São dois buffers de 212 MB, iguais ao exemplo da aula: um com `malloc` (páginas de 4 KB) e outro com `mmap` e `MAP_HUGETLB` (páginas de 2 MB). Os dois recebem um `memset` antes da medição, então o primeiro toque nas páginas fica fora do tempo.
+- A memória simulada é criada com `init(&mem, 54272)`. Cada unidade do simulador representa uma página de 4 KB do buffer, então um bloco que começa em `inicio` usa o buffer a partir de `inicio * 4096`. Assim o vetor de blocos fica pequeno e o simulador continua igual.
+- A carga tem 5000 operações sorteadas com `srand(42)`. Uma em cada três é um `free` de um bloco alocado sorteado. As outras são `alloc` de 1 a 2048 unidades (até 8 MB) com First, Best, Worst ou Next Fit sorteado. Se o pedido não cabe em nenhum buraco mas cabe no espaço livre total, é feito um `defrag end` antes. Se não cabe nem no total, o pedido é ignorado.
+- Depois de cada operação, o teste escreve um byte em cada página de todos os blocos alocados, com passo de 4096 como no laço do exemplo da aula. Cada escrita cai numa página de 4 KB diferente: com páginas normais quase toda escrita precisa de uma tradução que não está na TLB, e com huge pages as 106 traduções ficam na TLB.
+- A semente é a mesma nas duas execuções, então as operações e as escritas são exatamente as mesmas. O total de escritas aparece na saída para mostrar isso.
+- O tempo é medido com `clock_gettime(CLOCK_MONOTONIC)` em volta do laço das operações. As operações do simulador são iguais nas duas versões, então a diferença de tempo vem das escritas no buffer.
+- O ganho é `(tempo 4 KB - tempo 2 MB) / tempo 4 KB`, em porcentagem.
+
+### Onde roda
+
+- Precisa de Linux, porque `MAP_HUGETLB` é do Linux e as huge pages precisam ser reservadas antes com `sudo sysctl -w vm.nr_hugepages=800` (o script `scripts/habilitar_hugepages.sh` faz isso e mostra o resultado de `/proc/meminfo`). Por isso o `benchmark` não entra no Docker nem no build do Windows, e o `make` padrão continua compilando só o simulador.
+- Dentro de uma máquina virtual o ganho pode não aparecer, porque as páginas de 2 MB da máquina virtual podem continuar sendo páginas de 4 KB no computador de verdade. Num teste feito em máquina virtual, o próprio exemplo da aula ficou mais lento com huge pages. O teste deve ser rodado no mesmo tipo de máquina em que o exemplo da aula mostra a melhora.

@@ -184,6 +184,35 @@ mingw32-make PLATFORM=PLATFORM_DESKTOP
 
 Depois copie o `raylib.h` para `raylib\include\` e o `libraylib.a` para `raylib\lib\` dentro do projeto, e rode `mingw32-make interface` de novo.
 
+## Teste com Huge Pages
+
+O `benchmark` roda a mesma carga do simulador duas vezes, uma com páginas normais de 4 KB (`malloc`) e outra com huge pages de 2 MB (`mmap` com `MAP_HUGETLB`), e mostra o tempo de cada uma. Ele é baseado no exemplo de huge pages da aula. Só funciona no Linux, então não roda no Docker nem no Windows. A explicação está na seção 9 de [`docs/DOCUMENTACAO.md`](docs/DOCUMENTACAO.md).
+
+```
+./scripts/habilitar_hugepages.sh   # reserva as huge pages (pede a senha do sudo)
+make bench                         # compila e roda o teste
+```
+
+A saída tem este formato:
+
+```
+Memória simulada: 212 MB (54272 páginas de 4 KB)
+Operações: 5000 (alloc, free e defrag sorteados com semente 42)
+
+Escritas page 4KB: ...
+Escritas page 2MB: ...
+
+Tempo page 4KB: ... s
+Tempo page 2MB: ... s
+Ganho com Huge Pages: ...%
+```
+
+O número de escritas é igual nas duas linhas, o que mostra que as duas versões fizeram exatamente o mesmo trabalho.
+
+- A reserva das huge pages se perde quando o computador reinicia, então é preciso rodar o script de novo.
+- Se aparecer `Erro: não foi possível alocar o buffer com huge pages`, as huge pages não foram reservadas. Rode o script e confira se `HugePages_Free` é pelo menos 106 (212 MB / 2 MB).
+- Se a melhora não aparecer, o teste pode estar rodando dentro de uma máquina virtual, onde as huge pages nem sempre chegam ao hardware. Também vale olhar `/sys/kernel/mm/transparent_hugepage/enabled`: se estiver em `[always]`, o `malloc` também recebe huge pages e as duas versões ficam iguais.
+
 ## Estrutura do projeto
 
 ```
@@ -195,6 +224,8 @@ simulador-memoria/
 ├── docs/
 │   └── DOCUMENTACAO.md        decisões de implementação
 ├── roteiros/                  arquivos de comandos (.cmd)
+├── scripts/
+│   └── habilitar_hugepages.sh reserva as huge pages para o teste
 ├── interface/                 simulação visual (raylib)
 │   ├── interface.c            janela, telas e controles
 │   ├── passos.c/.h            lê o roteiro, executa e anota o que mudou em cada passo
@@ -202,6 +233,7 @@ simulador-memoria/
 │   └── fonte/                 fonte Liberation Sans (igual ao Arial) e a licença dela
 └── src/
     ├── main.c                 CLI: lê os comandos e chama as funções
+    ├── benchmark.c            teste de tempo com e sem huge pages
     ├── modelo/                structs
     │   ├── bloco.h
     │   ├── memoria.h

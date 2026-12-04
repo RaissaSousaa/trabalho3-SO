@@ -1,5 +1,6 @@
 simulador
 simulacao_visual
+benchmark
 *.exe
 *.o
 raylib/
